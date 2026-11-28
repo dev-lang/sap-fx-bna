@@ -14,16 +14,19 @@ Compatible con SAP NetWeaver 7.31 (ECC 6.0 EHP6). Sin sintaxis 7.40+.
 | `ZFIN_TC_BNA` | Programa ejecutable | Carga automática desde el BNA. Sin popups, apto para job (SM36). Modo test. |
 | `ZFIN_TC_BNA3` | Programa ejecutable | Carga de hasta 3 tipos de cambio en una corrida (fuente y valor por línea). Apto para job. |
 | `ZFIN_TC` | Programa ejecutable | Carga manual. Propone los valores del BNA y permite corregirlos antes de grabar. |
-| `ZFIN_BNA_LEER` | Include | Lectura HTTPS y parseo de la página del BNA. Usado por los programas. |
+| `ZFIN_BNA_LEER` | Include | Lectura HTTPS y parseo de las páginas del BNA (Divisa, Billete, Histórico). Usado por los programas. |
 
 ## Fuentes de datos
 
 | Opción | Página | Ejemplo |
 |---|---|---|
-| Divisa (por defecto) | https://www.bna.com.ar/Cotizador/MonedasHistorico | `1605.0000` |
-| Billete (check "Usar dólar BILLETE") | https://www.bna.com.ar/Personas (tabla Billetes) | `1625,00` |
+| Divisa (por defecto) | https://www.bna.com.ar/Personas, tabla "Cotización Divisas" | `1605.0000` |
+| Billete (check "Usar dólar BILLETE") | https://www.bna.com.ar/Personas, tabla "Cotización Billetes" | `1625,00` |
+| Divisa histórico (opcional, check "Divisa desde MonedasHistorico") | https://www.bna.com.ar/Cotizador/MonedasHistorico | `1605.0000` |
 
-La fecha de validez que se graba es la fecha de cotización publicada por el BNA.
+La fecha de validez que se graba es la fecha de cotización publicada por el BNA
+en la tabla leída. El histórico es solo para divisa: no se puede combinar con
+billete.
 
 ## Uso
 
@@ -51,7 +54,9 @@ Hasta 3 líneas; cada línea activa graba un tipo de cambio con un valor del BNA
 | 2 | Divisa | Venta | `ZDV` |
 | 3 | Billete | Venta | `ZBV` |
 
-- Cada página del BNA se lee una sola vez por corrida.
+- Fuentes por línea: Divisa, Billete o Divisa Histórico.
+- Cada página del BNA se lee una sola vez por corrida (Divisa y Billete salen
+  de la misma página Personas).
 - Un mismo tipo no puede repetirse en dos líneas.
 - Control de desvío por línea antes de grabar; si una línea falla, no se graba
   ninguna. Modo test disponible.

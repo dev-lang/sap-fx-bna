@@ -6,12 +6,14 @@
 *& DESCRIPCION
 *&   Cada linea activa graba UN tipo de cambio en TCURR con un valor del
 *&   BNA, usando la BAPI estandar BAPI_EXCHANGERATE_CREATE:
-*&     - Fuente: Divisa  (Cotizador/MonedasHistorico)
-*&               Billete (pagina Personas, tabla Billetes)
+*&     - Fuente: Divisa  (pagina Personas, "Cotizacion Divisas")
+*&               Billete (pagina Personas, "Cotizacion Billetes")
+*&               Divisa Historico (Cotizador/MonedasHistorico, opcional)
 *&     - Valor : Compra o Venta
 *&     - Tipo  : tipo de cambio destino (OB07)
 *&   Fecha de validez = fecha publicada por el BNA para esa fuente.
-*&   Cada pagina del BNA se lee una sola vez por corrida.
+*&   Cada pagina del BNA se lee una sola vez por corrida (Divisa y
+*&   Billete salen de la misma pagina Personas).
 *&   Valores por defecto (ejemplo):
 *&     Linea 1: Divisa  / Compra -> ZDC
 *&     Linea 2: Divisa  / Venta  -> ZDV
@@ -46,7 +48,7 @@ TYPE-POOLS vrm.
 
 TYPES: BEGIN OF ty_lin,
          nro      TYPE i,
-         fuente   TYPE c LENGTH 1,     "D = divisa, B = billete
+         fuente   TYPE c LENGTH 1,     "D divisa, B billete, H historico
          lado     TYPE c LENGTH 1,     "C = compra, V = venta
          kurst    TYPE kurst_curr,
          fecha    TYPE sy-datum,
@@ -68,7 +70,11 @@ DATA: gt_lin    TYPE STANDARD TABLE OF ty_lin,
       gv_b_ok   TYPE abap_bool,
       gv_b_fec  TYPE sy-datum,
       gv_b_c    TYPE ukurs_curr,
-      gv_b_v    TYPE ukurs_curr.
+      gv_b_v    TYPE ukurs_curr,
+      gv_h_ok   TYPE abap_bool,
+      gv_h_fec  TYPE sy-datum,
+      gv_h_c    TYPE ukurs_curr,
+      gv_h_v    TYPE ukurs_curr.
 
 *----------------------------------------------------------------------*
 * Pantalla de seleccion (textos via COMMENT, sin text elements)
@@ -84,10 +90,13 @@ SELECTION-SCREEN BEGIN OF LINE.
 SELECTION-SCREEN COMMENT 1(8) c_l1 FOR FIELD p_a1.
 PARAMETERS p_a1 AS CHECKBOX DEFAULT 'X'.
 SELECTION-SCREEN COMMENT 12(7) c_f1 FOR FIELD p_f1.
-PARAMETERS p_f1 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 10 DEFAULT 'D'.
-SELECTION-SCREEN COMMENT 34(6) c_s1 FOR FIELD p_s1.
+SELECTION-SCREEN POSITION 20.
+PARAMETERS p_f1 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 18 DEFAULT 'D'.
+SELECTION-SCREEN COMMENT 41(6) c_s1 FOR FIELD p_s1.
+SELECTION-SCREEN POSITION 48.
 PARAMETERS p_s1 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 9 DEFAULT 'C'.
-SELECTION-SCREEN COMMENT 55(5) c_k1 FOR FIELD p_k1.
+SELECTION-SCREEN COMMENT 62(5) c_k1 FOR FIELD p_k1.
+SELECTION-SCREEN POSITION 68.
 PARAMETERS p_k1 TYPE kurst_curr DEFAULT 'ZDC'.
 SELECTION-SCREEN END OF LINE.
 
@@ -95,10 +104,13 @@ SELECTION-SCREEN BEGIN OF LINE.
 SELECTION-SCREEN COMMENT 1(8) c_l2 FOR FIELD p_a2.
 PARAMETERS p_a2 AS CHECKBOX DEFAULT 'X'.
 SELECTION-SCREEN COMMENT 12(7) c_f2 FOR FIELD p_f2.
-PARAMETERS p_f2 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 10 DEFAULT 'D'.
-SELECTION-SCREEN COMMENT 34(6) c_s2 FOR FIELD p_s2.
+SELECTION-SCREEN POSITION 20.
+PARAMETERS p_f2 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 18 DEFAULT 'D'.
+SELECTION-SCREEN COMMENT 41(6) c_s2 FOR FIELD p_s2.
+SELECTION-SCREEN POSITION 48.
 PARAMETERS p_s2 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 9 DEFAULT 'V'.
-SELECTION-SCREEN COMMENT 55(5) c_k2 FOR FIELD p_k2.
+SELECTION-SCREEN COMMENT 62(5) c_k2 FOR FIELD p_k2.
+SELECTION-SCREEN POSITION 68.
 PARAMETERS p_k2 TYPE kurst_curr DEFAULT 'ZDV'.
 SELECTION-SCREEN END OF LINE.
 
@@ -106,10 +118,13 @@ SELECTION-SCREEN BEGIN OF LINE.
 SELECTION-SCREEN COMMENT 1(8) c_l3 FOR FIELD p_a3.
 PARAMETERS p_a3 AS CHECKBOX DEFAULT 'X'.
 SELECTION-SCREEN COMMENT 12(7) c_f3 FOR FIELD p_f3.
-PARAMETERS p_f3 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 10 DEFAULT 'B'.
-SELECTION-SCREEN COMMENT 34(6) c_s3 FOR FIELD p_s3.
+SELECTION-SCREEN POSITION 20.
+PARAMETERS p_f3 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 18 DEFAULT 'B'.
+SELECTION-SCREEN COMMENT 41(6) c_s3 FOR FIELD p_s3.
+SELECTION-SCREEN POSITION 48.
 PARAMETERS p_s3 TYPE c LENGTH 1 AS LISTBOX VISIBLE LENGTH 9 DEFAULT 'V'.
-SELECTION-SCREEN COMMENT 55(5) c_k3 FOR FIELD p_k3.
+SELECTION-SCREEN COMMENT 62(5) c_k3 FOR FIELD p_k3.
+SELECTION-SCREEN POSITION 68.
 PARAMETERS p_k3 TYPE kurst_curr DEFAULT 'ZBV'.
 SELECTION-SCREEN END OF LINE.
 SELECTION-SCREEN END OF BLOCK b1.
@@ -145,7 +160,7 @@ SELECTION-SCREEN END OF BLOCK b2.
 *----------------------------------------------------------------------*
 INITIALIZATION.
   c_h1 = 'AYUDA: cada linea activa graba UN tipo de cambio con un valor del BNA.'.
-  c_h2 = 'Fuente: Divisa o Billete. Valor: Compra o Venta. Tipo: destino (OB07).'.
+  c_h2 = 'Fuente: Divisa/Billete (Personas) o Historico. Valor: Compra/Venta.'.
   c_h3 = 'Las lineas se graban juntas: si una falla, no se graba ninguna.'.
   c_l1 = 'Linea 1'.
   c_l2 = 'Linea 2'.
@@ -196,6 +211,7 @@ FORM set_lb_fuente USING iv_id TYPE vrm_id.
         ls_val TYPE vrm_value.
   ls_val-key = 'D'. ls_val-text = 'Divisa'.  APPEND ls_val TO lt_val.
   ls_val-key = 'B'. ls_val-text = 'Billete'. APPEND ls_val TO lt_val.
+  ls_val-key = 'H'. ls_val-text = 'Divisa Historico'. APPEND ls_val TO lt_val.
   CALL FUNCTION 'VRM_SET_VALUES'
     EXPORTING
       id     = iv_id
@@ -256,29 +272,55 @@ FORM agregar_linea USING iv_nro    TYPE i
 ENDFORM.
 
 *&---------------------------------------------------------------------*
-*& Lee del BNA solo las fuentes que se usan (una vez cada una)
+*& Lee del BNA solo las fuentes que se usan. Divisa y Billete salen de
+*& la pagina Personas: se descarga una sola vez para ambas.
 *&---------------------------------------------------------------------*
 FORM leer_fuentes.
-  DATA lv_err TYPE string.
+  DATA: lv_err  TYPE string,
+        lv_url  TYPE string,
+        lv_html TYPE string,
+        lv_d    TYPE abap_bool,
+        lv_b    TYPE abap_bool.
 
   READ TABLE gt_lin TRANSPORTING NO FIELDS WITH KEY fuente = 'D'.
-  IF sy-subrc = 0.
-    PERFORM bna_leer USING abap_false p_ssl
-                     CHANGING gv_d_fec gv_d_c gv_d_v lv_err.
+  IF sy-subrc = 0. lv_d = abap_true. ENDIF.
+  READ TABLE gt_lin TRANSPORTING NO FIELDS WITH KEY fuente = 'B'.
+  IF sy-subrc = 0. lv_b = abap_true. ENDIF.
+
+  IF lv_d = abap_true OR lv_b = abap_true.
+    PERFORM bna_url USING 'D' CHANGING lv_url lv_err.
+    IF lv_err IS INITIAL.
+      PERFORM bna_http USING lv_url p_ssl CHANGING lv_html lv_err.
+    ENDIF.
     IF lv_err IS NOT INITIAL.
       MESSAGE lv_err TYPE 'E'.
     ENDIF.
-    gv_d_ok = abap_true.
+    IF lv_d = abap_true.
+      PERFORM bna_parse USING lv_html 'D'
+                        CHANGING gv_d_fec gv_d_c gv_d_v lv_err.
+      IF lv_err IS NOT INITIAL.
+        MESSAGE lv_err TYPE 'E'.
+      ENDIF.
+      gv_d_ok = abap_true.
+    ENDIF.
+    IF lv_b = abap_true.
+      PERFORM bna_parse USING lv_html 'B'
+                        CHANGING gv_b_fec gv_b_c gv_b_v lv_err.
+      IF lv_err IS NOT INITIAL.
+        MESSAGE lv_err TYPE 'E'.
+      ENDIF.
+      gv_b_ok = abap_true.
+    ENDIF.
   ENDIF.
 
-  READ TABLE gt_lin TRANSPORTING NO FIELDS WITH KEY fuente = 'B'.
+  READ TABLE gt_lin TRANSPORTING NO FIELDS WITH KEY fuente = 'H'.
   IF sy-subrc = 0.
-    PERFORM bna_leer USING abap_true p_ssl
-                     CHANGING gv_b_fec gv_b_c gv_b_v lv_err.
+    PERFORM bna_leer_fuente USING 'H' p_ssl
+                            CHANGING gv_h_fec gv_h_c gv_h_v lv_err.
     IF lv_err IS NOT INITIAL.
       MESSAGE lv_err TYPE 'E'.
     ENDIF.
-    gv_b_ok = abap_true.
+    gv_h_ok = abap_true.
   ENDIF.
 ENDFORM.
 
@@ -288,13 +330,17 @@ ENDFORM.
 FORM completar_lineas.
   FIELD-SYMBOLS <l> TYPE ty_lin.
   LOOP AT gt_lin ASSIGNING <l>.
-    IF <l>-fuente = 'D'.
-      <l>-fecha = gv_d_fec.
-      IF <l>-lado = 'C'. <l>-nuevo = gv_d_c. ELSE. <l>-nuevo = gv_d_v. ENDIF.
-    ELSE.
-      <l>-fecha = gv_b_fec.
-      IF <l>-lado = 'C'. <l>-nuevo = gv_b_c. ELSE. <l>-nuevo = gv_b_v. ENDIF.
-    ENDIF.
+    CASE <l>-fuente.
+      WHEN 'D'.
+        <l>-fecha = gv_d_fec.
+        IF <l>-lado = 'C'. <l>-nuevo = gv_d_c. ELSE. <l>-nuevo = gv_d_v. ENDIF.
+      WHEN 'B'.
+        <l>-fecha = gv_b_fec.
+        IF <l>-lado = 'C'. <l>-nuevo = gv_b_c. ELSE. <l>-nuevo = gv_b_v. ENDIF.
+      WHEN 'H'.
+        <l>-fecha = gv_h_fec.
+        IF <l>-lado = 'C'. <l>-nuevo = gv_h_c. ELSE. <l>-nuevo = gv_h_v. ENDIF.
+    ENDCASE.
     PERFORM leer_tc USING <l>-kurst <l>-fecha CHANGING <l>-anterior.
   ENDLOOP.
 ENDFORM.
@@ -421,7 +467,7 @@ ENDFORM.
 FORM mostrar_log.
   DATA: lv_f    TYPE c LENGTH 10,
         lv_r2   TYPE p LENGTH 15 DECIMALS 2,
-        lv_fte  TYPE c LENGTH 7,
+        lv_fte  TYPE c LENGTH 9,
         lv_lado TYPE c LENGTH 6,
         lv_nro  TYPE c LENGTH 3.
 
@@ -430,31 +476,42 @@ FORM mostrar_log.
   FORMAT INTENSIFIED OFF.
   IF gv_d_ok = abap_true.
     WRITE gv_d_fec TO lv_f DD/MM/YYYY.
-    WRITE: / 'Divisa  - fecha', lv_f, '- compra'.
+    WRITE: / 'Divisa    - fecha', lv_f, '- compra'.
     lv_r2 = gv_d_c. WRITE lv_r2.
     WRITE '- venta'.
     lv_r2 = gv_d_v. WRITE lv_r2.
   ENDIF.
   IF gv_b_ok = abap_true.
     WRITE gv_b_fec TO lv_f DD/MM/YYYY.
-    WRITE: / 'Billete - fecha', lv_f, '- compra'.
+    WRITE: / 'Billete   - fecha', lv_f, '- compra'.
     lv_r2 = gv_b_c. WRITE lv_r2.
     WRITE '- venta'.
     lv_r2 = gv_b_v. WRITE lv_r2.
+  ENDIF.
+  IF gv_h_ok = abap_true.
+    WRITE gv_h_fec TO lv_f DD/MM/YYYY.
+    WRITE: / 'Historico - fecha', lv_f, '- compra'.
+    lv_r2 = gv_h_c. WRITE lv_r2.
+    WRITE '- venta'.
+    lv_r2 = gv_h_v. WRITE lv_r2.
   ENDIF.
   IF p_test = abap_true.
     WRITE: / '*** MODO TEST: no se grabo nada ***'.
   ENDIF.
   ULINE.
-  WRITE: / 'Lin', 5 'Fuente', 14 'Valor', 22 'Tipo', 28 'Fecha',
+  WRITE: / 'Lin', 5 'Fuente', 15 'Valor', 22 'Tipo', 28 'Fecha',
            40 'Anterior', 58 'Nuevo', 76 'Resultado'.
   ULINE.
   LOOP AT gt_lin INTO gs_lin.
-    IF gs_lin-fuente = 'D'. lv_fte = 'Divisa'. ELSE. lv_fte = 'Billete'. ENDIF.
+    CASE gs_lin-fuente.
+      WHEN 'D'. lv_fte = 'Divisa'.
+      WHEN 'B'. lv_fte = 'Billete'.
+      WHEN 'H'. lv_fte = 'Historico'.
+    ENDCASE.
     IF gs_lin-lado = 'C'. lv_lado = 'Compra'. ELSE. lv_lado = 'Venta'. ENDIF.
     WRITE gs_lin-fecha TO lv_f DD/MM/YYYY.
     WRITE gs_lin-nro TO lv_nro LEFT-JUSTIFIED.
-    WRITE: / lv_nro, 5 lv_fte, 14 lv_lado, 22 gs_lin-kurst, 28 lv_f.
+    WRITE: / lv_nro, 5 lv_fte, 15 lv_lado, 22 gs_lin-kurst, 28 lv_f.
     lv_r2 = gs_lin-anterior.
     WRITE AT 40(16) lv_r2.
     lv_r2 = gs_lin-nuevo.
@@ -479,6 +536,6 @@ FORM mostrar_log.
 ENDFORM.
 
 *----------------------------------------------------------------------*
-* Lectura BNA (FORM bna_leer)
+* Lectura BNA (FORMs bna_url, bna_http, bna_parse, bna_leer_fuente)
 *----------------------------------------------------------------------*
 INCLUDE zfin_bna_leer.

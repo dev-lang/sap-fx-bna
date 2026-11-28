@@ -11,9 +11,10 @@
 *&     - Tipo compra (default G) = valor de compra
 *&     - Tipo venta  (default B) = valor de venta
 *&   Al iniciar propone fecha, compra y venta leidas del Banco Nacion:
-*&     - Sin tildar el check: dolar DIVISA  (Cotizador/MonedasHistorico)
-*&     - Tildado            : dolar BILLETE (pagina Personas)
-*&   Al tildar/destildar el check vuelve a proponer. Si el BNA no
+*&     - Sin tildar        : dolar DIVISA  (Personas, "Cotizacion Divisas")
+*&     - Billete           : dolar BILLETE (Personas, "Cotizacion Billetes")
+*&     - Historico (opcion): DIVISA desde Cotizador/MonedasHistorico
+*&   Al tildar/destildar un check vuelve a proponer. Si el BNA no
 *&   responde, propone los valores vigentes en SAP. Los valores se
 *&   pueden corregir a mano antes de grabar.
 *&   Checks "Grabar COMPRA" / "Grabar VENTA" (tildados por defecto):
@@ -72,6 +73,11 @@ SELECTION-SCREEN POSITION 33.
 PARAMETERS p_bill AS CHECKBOX DEFAULT space USER-COMMAND bill.
 SELECTION-SCREEN END OF LINE.
 SELECTION-SCREEN BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(31) c_hist FOR FIELD p_hist.
+SELECTION-SCREEN POSITION 33.
+PARAMETERS p_hist AS CHECKBOX DEFAULT space USER-COMMAND hist.
+SELECTION-SCREEN END OF LINE.
+SELECTION-SCREEN BEGIN OF LINE.
 SELECTION-SCREEN COMMENT 1(31) c_fec FOR FIELD p_fecha.
 SELECTION-SCREEN POSITION 33.
 PARAMETERS p_fecha TYPE sy-datum DEFAULT sy-datum OBLIGATORY.
@@ -127,6 +133,7 @@ INITIALIZATION.
   c_h2 = 'Un solo tipo: destilde el otro "Grabar" e indique el tipo (ej. M).'.
   c_h3 = 'Varios tipos: una corrida por combinacion (guarde cada una como variante).'.
   c_bill = 'Usar dolar BILLETE (no divisa)'.
+  c_hist = 'Divisa desde MonedasHistorico'.
   c_fec  = 'Fecha de validez'.
   c_com  = 'Cotizacion COMPRA'.
   c_ven  = 'Cotizacion VENTA'.
@@ -140,7 +147,10 @@ INITIALIZATION.
 
 *----------------------------------------------------------------------*
 AT SELECTION-SCREEN.
-  IF sy-ucomm = 'BILL'.
+  IF p_bill = abap_true AND p_hist = abap_true.
+    MESSAGE 'MonedasHistorico es solo para divisa: destilde BILLETE' TYPE 'E'.
+  ENDIF.
+  IF sy-ucomm = 'BILL' OR sy-ucomm = 'HIST'.
     PERFORM proponer.
     RETURN.
   ENDIF.
@@ -183,20 +193,26 @@ FORM proponer.
         lv_v     TYPE ukurs_curr,
         lv_err   TYPE string,
         lv_f     TYPE c LENGTH 10,
-        lv_tipo  TYPE c LENGTH 7,
+        lv_tipo  TYPE c LENGTH 18,
+        lv_fuente TYPE c LENGTH 1,
         lv_ssl   TYPE ssfapplssl VALUE 'ANONYM'.
 
-  PERFORM bna_leer USING p_bill lv_ssl
-                   CHANGING lv_fecha lv_c lv_v lv_err.
+  IF p_bill = abap_true.
+    lv_fuente = 'B'.
+    lv_tipo   = 'billete'.
+  ELSEIF p_hist = abap_true.
+    lv_fuente = 'H'.
+    lv_tipo   = 'divisa (historico)'.
+  ELSE.
+    lv_fuente = 'D'.
+    lv_tipo   = 'divisa'.
+  ENDIF.
+  PERFORM bna_leer_fuente USING lv_fuente lv_ssl
+                          CHANGING lv_fecha lv_c lv_v lv_err.
   IF lv_err IS INITIAL.
     p_fecha  = lv_fecha.
     p_compra = lv_c.
     p_venta  = lv_v.
-    IF p_bill = abap_true.
-      lv_tipo = 'billete'.
-    ELSE.
-      lv_tipo = 'divisa'.
-    ENDIF.
     WRITE lv_fecha TO lv_f DD/MM/YYYY.
     MESSAGE s398(00) WITH 'Propuesta BNA dolar' lv_tipo 'del' lv_f.
   ELSE.
@@ -378,6 +394,6 @@ FORM mostrar_log.
 ENDFORM.
 
 *----------------------------------------------------------------------*
-* Lectura BNA (FORM bna_leer)
+* Lectura BNA (FORM bna_leer_fuente)
 *----------------------------------------------------------------------*
 INCLUDE zfin_bna_leer.

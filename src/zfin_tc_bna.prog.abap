@@ -10,9 +10,10 @@
 *&     - Tipo venta  (default B) = venta BNA
 *&   con fecha de validez = fecha publicada por BNA, usando la BAPI
 *&   estandar BAPI_EXCHANGERATE_CREATE (no escribe directo en tablas).
-*&   Fuente seleccionable con un check:
-*&     - Sin tildar: dolar DIVISA  (Cotizador/MonedasHistorico)
-*&     - Tildado   : dolar BILLETE (pagina Personas, tabla Billetes)
+*&   Fuente seleccionable con checks (pagina Personas del BNA):
+*&     - Sin tildar: dolar DIVISA  (tabla "Cotizacion Divisas")
+*&     - Billete   : dolar BILLETE (tabla "Cotizacion Billetes")
+*&     - Historico : DIVISA desde Cotizador/MonedasHistorico (opcional)
 *&   Checks "Grabar COMPRA" / "Grabar VENTA" (tildados por defecto):
 *&   permiten grabar solo uno de los dos tipos; el otro no se toca.
 *&   Los tipos destino son editables (ej. M): para N tipos, una corrida
@@ -63,6 +64,7 @@ DATA: gt_log    TYPE STANDARD TABLE OF ty_log,
       gv_compra TYPE ukurs_curr,
       gv_venta  TYPE ukurs_curr,
       gv_errtxt TYPE string,
+      gv_fuente TYPE c LENGTH 1,     "D divisa, B billete, H historico
       gv_error  TYPE abap_bool,
       gv_cambio TYPE abap_bool.
 
@@ -80,6 +82,11 @@ SELECTION-SCREEN BEGIN OF LINE.
 SELECTION-SCREEN COMMENT 1(31) c_bill FOR FIELD p_bill.
 SELECTION-SCREEN POSITION 33.
 PARAMETERS p_bill AS CHECKBOX DEFAULT space.
+SELECTION-SCREEN END OF LINE.
+SELECTION-SCREEN BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(31) c_hist FOR FIELD p_hist.
+SELECTION-SCREEN POSITION 33.
+PARAMETERS p_hist AS CHECKBOX DEFAULT space.
 SELECTION-SCREEN END OF LINE.
 SELECTION-SCREEN BEGIN OF LINE.
 SELECTION-SCREEN COMMENT 1(31) c_gc FOR FIELD p_gc.
@@ -137,6 +144,7 @@ INITIALIZATION.
   c_h2 = 'Un solo tipo: destilde el otro "Grabar" e indique el tipo (ej. M).'.
   c_h3 = 'Varios tipos: una corrida por combinacion (variantes o pasos de job SM36).'.
   c_bill = 'Usar dolar BILLETE (no divisa)'.
+  c_hist = 'Divisa desde MonedasHistorico'.
   c_test = 'Modo test (no graba)'.
   c_gc   = 'Grabar COMPRA (tipo compra)'.
   c_gv   = 'Grabar VENTA (tipo venta)'.
@@ -152,11 +160,21 @@ AT SELECTION-SCREEN.
   IF p_gc = abap_false AND p_gv = abap_false.
     MESSAGE 'Marcar al menos una cotizacion a grabar' TYPE 'E'.
   ENDIF.
+  IF p_bill = abap_true AND p_hist = abap_true.
+    MESSAGE 'MonedasHistorico es solo para divisa: destilde BILLETE' TYPE 'E'.
+  ENDIF.
 
 *----------------------------------------------------------------------*
 START-OF-SELECTION.
-  PERFORM bna_leer USING p_bill p_ssl
-                   CHANGING gv_fecha gv_compra gv_venta gv_errtxt.
+  IF p_bill = abap_true.
+    gv_fuente = 'B'.
+  ELSEIF p_hist = abap_true.
+    gv_fuente = 'H'.
+  ELSE.
+    gv_fuente = 'D'.
+  ENDIF.
+  PERFORM bna_leer_fuente USING gv_fuente p_ssl
+                          CHANGING gv_fecha gv_compra gv_venta gv_errtxt.
   IF gv_errtxt IS NOT INITIAL.
     MESSAGE gv_errtxt TYPE 'E'.
   ENDIF.
@@ -306,14 +324,14 @@ ENDFORM.
 FORM mostrar_log.
   DATA: lv_f    TYPE c LENGTH 10,
         lv_r2   TYPE p LENGTH 15 DECIMALS 2,
-        lv_tipo TYPE c LENGTH 7.
+        lv_tipo TYPE string.
 
   WRITE gv_fecha TO lv_f DD/MM/YYYY.
-  IF p_bill = abap_true.
-    lv_tipo = 'BILLETE'.
-  ELSE.
-    lv_tipo = 'DIVISA'.
-  ENDIF.
+  CASE gv_fuente.
+    WHEN 'B'. lv_tipo = 'BILLETE'.
+    WHEN 'H'. lv_tipo = 'DIVISA (HISTORICO)'.
+    WHEN OTHERS. lv_tipo = 'DIVISA'.
+  ENDCASE.
   FORMAT INTENSIFIED ON.
   WRITE: / 'Dolar', lv_tipo, 'BNA', p_fcur, '->', p_tcur,
            '- fecha cotizacion', lv_f.
@@ -350,6 +368,6 @@ FORM mostrar_log.
 ENDFORM.
 
 *----------------------------------------------------------------------*
-* Lectura BNA (FORM bna_leer)
+* Lectura BNA (FORM bna_leer_fuente)
 *----------------------------------------------------------------------*
 INCLUDE zfin_bna_leer.

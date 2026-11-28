@@ -2,14 +2,23 @@
 *& Include ZFIN_BNA_LEER
 *&---------------------------------------------------------------------*
 *& Lectura de la cotizacion del dolar del Banco de la Nacion Argentina
-*& (BNA) via HTTPS. Usado por ZFIN_TC y ZFIN_TC_BNA.
+*& (BNA) via HTTPS. Usado por ZFIN_TC, ZFIN_TC_BNA y ZFIN_TC_BNA3.
 *&
-*&   - Divisa  (default): https://www.bna.com.ar/Cotizador/MonedasHistorico
-*&                        (Cotizacion Divisas, ej. "1605.0000")
-*&   - Billete (check)  : https://www.bna.com.ar/Personas, tabla Billetes
-*&                        (ej. "1625,00")
+*&   Fuentes (IV_FUENTE):
+*&   - D Divisa  (default): https://www.bna.com.ar/Personas,
+*&                tabla "Cotizacion Divisas" (ej. "1605.0000")
+*&   - B Billete          : https://www.bna.com.ar/Personas,
+*&                tabla "Cotizacion Billetes" (ej. "1625,00")
+*&   - H Divisa historico (opcional):
+*&                https://www.bna.com.ar/Cotizador/MonedasHistorico
 *&   Devuelve fecha publicada, compra y venta (moneda local por 1 USD).
 *&   No emite mensajes: ante un problema devuelve el texto en CV_ERROR.
+*&
+*&   FORMs:
+*&   - BNA_LEER_FUENTE: lee una fuente (D, B o H).
+*&   - BNA_LEER       : compatibilidad (billete X/espacio -> B/D).
+*&   - BNA_URL + BNA_HTTP + BNA_PARSE: para leer la pagina una sola vez
+*&     y extraer varias tablas (D y B comparten la pagina Personas).
 *&
 *& REQUISITOS
 *&   - Salida HTTPS (ICM + CommonCryptoLib, TLS 1.2).
@@ -19,7 +28,29 @@
 *&   - Incluir AL FINAL del programa (solo contiene FORMs).
 *&---------------------------------------------------------------------*
 *&---------------------------------------------------------------------*
-*& Lee fecha, compra y venta del dolar BNA (divisa o billete)
+*& Lee fecha, compra y venta del dolar BNA de una fuente (D / B / H)
+*&---------------------------------------------------------------------*
+FORM bna_leer_fuente USING    iv_fuente TYPE c
+                              iv_ssl    TYPE ssfapplssl
+                     CHANGING cv_fecha  TYPE sy-datum
+                              cv_compra TYPE ukurs_curr
+                              cv_venta  TYPE ukurs_curr
+                              cv_error  TYPE string.
+  DATA: lv_url  TYPE string,
+        lv_html TYPE string.
+
+  CLEAR: cv_fecha, cv_compra, cv_venta, cv_error.
+  PERFORM bna_url USING iv_fuente CHANGING lv_url cv_error.
+  CHECK cv_error IS INITIAL.
+  PERFORM bna_http USING lv_url iv_ssl CHANGING lv_html cv_error.
+  CHECK cv_error IS INITIAL.
+  PERFORM bna_parse USING lv_html iv_fuente
+                    CHANGING cv_fecha cv_compra cv_venta cv_error.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Compatibilidad: billete = X -> tabla Billetes, si no tabla Divisas
+*& (ambas de la pagina Personas)
 *&---------------------------------------------------------------------*
 FORM bna_leer USING    iv_billete TYPE abap_bool
                        iv_ssl     TYPE ssfapplssl
@@ -27,24 +58,36 @@ FORM bna_leer USING    iv_billete TYPE abap_bool
                        cv_compra  TYPE ukurs_curr
                        cv_venta   TYPE ukurs_curr
                        cv_error   TYPE string.
-  CONSTANTS: lc_url_div TYPE string
-               VALUE 'https://www.bna.com.ar/Cotizador/MonedasHistorico',
-             lc_url_bil TYPE string
-               VALUE 'https://www.bna.com.ar/Personas'.
-  DATA: lv_url  TYPE string,
-        lv_html TYPE string.
-
-  CLEAR: cv_fecha, cv_compra, cv_venta, cv_error.
+  DATA lv_fuente TYPE c LENGTH 1.
   IF iv_billete = abap_true.
-    lv_url = lc_url_bil.
+    lv_fuente = 'B'.
   ELSE.
-    lv_url = lc_url_div.
+    lv_fuente = 'D'.
   ENDIF.
+  PERFORM bna_leer_fuente USING lv_fuente iv_ssl
+                          CHANGING cv_fecha cv_compra cv_venta cv_error.
+ENDFORM.
 
-  PERFORM bna_http USING lv_url iv_ssl CHANGING lv_html cv_error.
-  CHECK cv_error IS INITIAL.
-  PERFORM bna_parse USING lv_html iv_billete
-                    CHANGING cv_fecha cv_compra cv_venta cv_error.
+*&---------------------------------------------------------------------*
+*& URL de cada fuente
+*&---------------------------------------------------------------------*
+FORM bna_url USING    iv_fuente TYPE c
+             CHANGING cv_url    TYPE string
+                      cv_error  TYPE string.
+  CONSTANTS: lc_url_per TYPE string
+               VALUE 'https://www.bna.com.ar/Personas',
+             lc_url_his TYPE string
+               VALUE 'https://www.bna.com.ar/Cotizador/MonedasHistorico'.
+  CLEAR cv_url.
+  CASE iv_fuente.
+    WHEN 'D' OR 'B'.
+      cv_url = lc_url_per.
+    WHEN 'H'.
+      cv_url = lc_url_his.
+    WHEN OTHERS.
+      CONCATENATE 'Fuente BNA no valida:' iv_fuente
+                  INTO cv_error SEPARATED BY space.
+  ENDCASE.
 ENDFORM.
 
 *&---------------------------------------------------------------------*
@@ -117,15 +160,19 @@ FORM bna_http USING    iv_url   TYPE string
 ENDFORM.
 
 *&---------------------------------------------------------------------*
-*& Extrae fecha y fila "Dolar U.S.A" (compra / venta)
+*& Extrae fecha y fila "Dolar U.S.A" (compra / venta) de la fuente
+*&   D: tabla id="divisas"  /  B: tabla id="billetes"  (pagina Personas)
+*&   H: pagina MonedasHistorico completa
 *&---------------------------------------------------------------------*
-FORM bna_parse USING    iv_html    TYPE string
-                        iv_billete TYPE abap_bool
-               CHANGING cv_fecha   TYPE sy-datum
-                        cv_compra  TYPE ukurs_curr
-                        cv_venta   TYPE ukurs_curr
-                        cv_error   TYPE string.
+FORM bna_parse USING    iv_html   TYPE string
+                        iv_fuente TYPE c
+               CHANGING cv_fecha  TYPE sy-datum
+                        cv_compra TYPE ukurs_curr
+                        cv_venta  TYPE ukurs_curr
+                        cv_error  TYPE string.
   DATA: lv_off  TYPE i,
+        lv_sec  TYPE string,
+        lv_tab  TYPE string,
         lv_part TYPE string,
         lv_dd   TYPE string,
         lv_mm   TYPE string,
@@ -133,12 +180,29 @@ FORM bna_parse USING    iv_html    TYPE string
         lv_c    TYPE string,
         lv_v    TYPE string.
 
+  CLEAR: cv_fecha, cv_compra, cv_venta, cv_error.
   lv_part = iv_html.
-* Billetes: se posiciona en la seccion "billetes" de la pagina Personas
-  IF iv_billete = abap_true.
-    FIND 'id="billetes"' IN iv_html MATCH OFFSET lv_off.
+
+* Personas: se posiciona en la tabla de la fuente y corta en </table>
+  CASE iv_fuente.
+    WHEN 'D'.
+      lv_sec = 'id="divisas"'.
+      lv_tab = 'Cotizacion Divisas'.
+    WHEN 'B'.
+      lv_sec = 'id="billetes"'.
+      lv_tab = 'Cotizacion Billetes'.
+  ENDCASE.
+  IF lv_sec IS NOT INITIAL.
+    FIND lv_sec IN iv_html MATCH OFFSET lv_off.
+    IF sy-subrc <> 0.
+      CONCATENATE 'No se encontro la tabla' lv_tab 'en la pagina BNA'
+                  INTO cv_error SEPARATED BY space.
+      RETURN.
+    ENDIF.
+    lv_part = iv_html+lv_off.
+    FIND '</table>' IN lv_part MATCH OFFSET lv_off.
     IF sy-subrc = 0.
-      lv_part = iv_html+lv_off.
+      lv_part = lv_part(lv_off).
     ENDIF.
   ENDIF.
 
