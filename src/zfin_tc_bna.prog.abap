@@ -24,6 +24,8 @@
 *&
 *& CONTROLES
 *&   - Compra y venta > 0 y venta >= compra.
+*&   - Si se graban ambas, tipo compra y tipo venta deben ser distintos
+*&     (si no, la compra pisaria a la venta en el mismo tipo).
 *&   - Desvio maximo contra el valor vigente (P_MAXDEV, %): si se
 *&     supera, no graba (protege ante cambios en el HTML de la pagina).
 *&   - Si algun tipo falla, no graba ninguno (rollback).
@@ -159,6 +161,9 @@ INITIALIZATION.
 AT SELECTION-SCREEN.
   IF p_gc = abap_false AND p_gv = abap_false.
     MESSAGE 'Marcar al menos una cotizacion a grabar' TYPE 'E'.
+  ENDIF.
+  IF p_gc = abap_true AND p_gv = abap_true AND p_kc = p_kv.
+    MESSAGE 'Tipo compra y venta iguales: la venta pisaria a la compra' TYPE 'E'.
   ENDIF.
   IF p_bill = abap_true AND p_hist = abap_true.
     MESSAGE 'MonedasHistorico es solo para divisa: destilde BILLETE' TYPE 'E'.

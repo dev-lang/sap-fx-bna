@@ -23,6 +23,7 @@
 *&   por combinacion. Ayuda breve visible en la pantalla de seleccion.
 *&   Pide confirmacion antes de grabar y muestra un log con el valor
 *&   anterior y el nuevo. Si algun tipo falla, no graba ninguno.
+*&   Si se graban ambas, tipo compra y tipo venta deben ser distintos.
 *&   La lectura del BNA esta en el include ZFIN_BNA_LEER.
 *&
 *& COMPATIBILIDAD
@@ -157,6 +158,9 @@ AT SELECTION-SCREEN.
   CHECK sy-ucomm = 'ONLI'.
   IF p_gc = abap_false AND p_gv = abap_false.
     MESSAGE 'Marcar al menos una cotizacion a grabar' TYPE 'E'.
+  ENDIF.
+  IF p_gc = abap_true AND p_gv = abap_true AND p_kc = p_kv.
+    MESSAGE 'Tipo compra y venta iguales: la venta pisaria a la compra' TYPE 'E'.
   ENDIF.
   IF p_gc = abap_true AND p_compra <= 0.
     MESSAGE 'La cotizacion de compra debe ser mayor a cero' TYPE 'E'.
