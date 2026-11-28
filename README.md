@@ -12,8 +12,9 @@ Compatible con SAP NetWeaver 7.31 (ECC 6.0 EHP6). Sin sintaxis 7.40+.
 | Objeto | Tipo | Descripción |
 |---|---|---|
 | `ZFIN_TC_BNA` | Programa ejecutable | Carga automática desde el BNA. Sin popups, apto para job (SM36). Modo test. |
+| `ZFIN_TC_BNA3` | Programa ejecutable | Carga de hasta 3 tipos de cambio en una corrida (fuente y valor por línea). Apto para job. |
 | `ZFIN_TC` | Programa ejecutable | Carga manual. Propone los valores del BNA y permite corregirlos antes de grabar. |
-| `ZFIN_BNA_LEER` | Include | Lectura HTTPS y parseo de la página del BNA. Usado por los dos programas. |
+| `ZFIN_BNA_LEER` | Include | Lectura HTTPS y parseo de la página del BNA. Usado por los programas. |
 
 ## Fuentes de datos
 
@@ -40,6 +41,21 @@ Ejemplo con tres tipos:
 | 1 | no | `G` | `B` |
 | 2 | sí | — | `M` |
 
+### Varios tipos en una corrida (ZFIN_TC_BNA3)
+
+Hasta 3 líneas; cada línea activa graba un tipo de cambio con un valor del BNA:
+
+| Línea | Fuente | Valor | Tipo (ejemplo) |
+|---|---|---|---|
+| 1 | Divisa | Compra | `ZDC` |
+| 2 | Divisa | Venta | `ZDV` |
+| 3 | Billete | Venta | `ZBV` |
+
+- Cada página del BNA se lee una sola vez por corrida.
+- Un mismo tipo no puede repetirse en dos líneas.
+- Control de desvío por línea antes de grabar; si una línea falla, no se graba
+  ninguna. Modo test disponible.
+
 ### Controles (ZFIN_TC_BNA)
 
 - Compra y venta > 0 y venta ≥ compra.
@@ -63,11 +79,13 @@ Ejemplo con tres tipos:
 ### Con abapGit (recomendado)
 
 El repo está en formato [abapGit](https://abapgit.org) (lógica de carpetas
-`PREFIX`, carpeta inicial `/src/`). Instala los tres programas y las
-transacciones `ZFIN_TC` y `ZFIN_TC_BNA`.
+`PREFIX`, carpeta inicial `/src/`). Instala los programas, el include y las
+transacciones `ZFIN_TC`, `ZFIN_TC_BNA` y `ZFIN_TC_BNA3`.
 
 - **Online:** *New Online* → `https://github.com/dev-lang/sap-fx-bna.git`,
-  elegir un paquete Z (por ejemplo `ZFIN`) y hacer *Pull*.
+  elegir un paquete Z **dedicado** (por ejemplo `ZFIN_FX`) y hacer *Pull*.
+  Usar un paquete solo para este repo: abapGit propone borrar los objetos del
+  paquete que no estén en el repo.
 - **Offline** (sin salida a GitHub desde SAP): descargar el ZIP del repo,
   *New Offline* → *Import zip* y luego *Pull*.
 
@@ -75,11 +93,11 @@ Después, activar los objetos si quedaron inactivos.
 
 ### Manual
 
-1. SE38: crear el include `ZFIN_BNA_LEER` y los programas ejecutables `ZFIN_TC`
-   y `ZFIN_TC_BNA` con el contenido de `src/*.prog.abap`. No requieren textos de
-   selección.
-2. SE93 (opcional): transacciones de reporte `ZFIN_TC` y `ZFIN_TC_BNA`
-   (pantalla de selección 1000).
+1. SE38: crear el include `ZFIN_BNA_LEER` y los programas ejecutables `ZFIN_TC`,
+   `ZFIN_TC_BNA` y `ZFIN_TC_BNA3` con el contenido de `src/*.prog.abap`. No
+   requieren textos de selección.
+2. SE93 (opcional): transacciones de reporte `ZFIN_TC`, `ZFIN_TC_BNA` y
+   `ZFIN_TC_BNA3` (pantalla de selección 1000).
 
 ### Job diario (opcional)
 
@@ -94,6 +112,7 @@ cambio, un paso por variante.
 src/package.devc.xml      paquete
 src/zfin_tc.prog.*        ZFIN_TC (fuente + atributos)
 src/zfin_tc_bna.prog.*    ZFIN_TC_BNA (fuente + atributos)
+src/zfin_tc_bna3.prog.*   ZFIN_TC_BNA3 (fuente + atributos)
 src/zfin_bna_leer.prog.*  include ZFIN_BNA_LEER
 src/zfin_tc*.tran.xml     transacciones de reporte
 ```
