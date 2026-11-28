@@ -60,11 +60,43 @@ Ejemplo con tres tipos:
 
 ## Instalación
 
+### Con abapGit (recomendado)
+
+El repo está en formato [abapGit](https://abapgit.org) (lógica de carpetas
+`PREFIX`, carpeta inicial `/src/`). Instala los tres programas y las
+transacciones `ZFIN_TC` y `ZFIN_TC_BNA`.
+
+- **Online:** *New Online* → `https://github.com/dev-lang/sap-fx-bna.git`,
+  elegir un paquete Z (por ejemplo `ZFIN`) y hacer *Pull*.
+- **Offline** (sin salida a GitHub desde SAP): descargar el ZIP del repo,
+  *New Offline* → *Import zip* y luego *Pull*.
+
+Después, activar los objetos si quedaron inactivos.
+
+### Manual
+
 1. SE38: crear el include `ZFIN_BNA_LEER` y los programas ejecutables `ZFIN_TC`
-   y `ZFIN_TC_BNA` con el contenido de `src/`. No requieren textos de selección.
-2. SE93 (opcional): transacciones de reporte `ZFIN_TC` y `ZFIN_TC_BNA`.
-3. SM36 (opcional): job diario de `ZFIN_TC_BNA`, por ejemplo de lunes a viernes
-   después de las 17:00 (hora de actualización del BNA).
+   y `ZFIN_TC_BNA` con el contenido de `src/*.prog.abap`. No requieren textos de
+   selección.
+2. SE93 (opcional): transacciones de reporte `ZFIN_TC` y `ZFIN_TC_BNA`
+   (pantalla de selección 1000).
+
+### Job diario (opcional)
+
+SM36: job de `ZFIN_TC_BNA` con una variante, por ejemplo de lunes a viernes
+después de las 17:00 (hora de actualización del BNA). Para varios tipos de
+cambio, un paso por variante.
+
+## Estructura
+
+```
+.abapgit.xml              configuración abapGit
+src/package.devc.xml      paquete
+src/zfin_tc.prog.*        ZFIN_TC (fuente + atributos)
+src/zfin_tc_bna.prog.*    ZFIN_TC_BNA (fuente + atributos)
+src/zfin_bna_leer.prog.*  include ZFIN_BNA_LEER
+src/zfin_tc*.tran.xml     transacciones de reporte
+```
 
 ## Aviso
 
